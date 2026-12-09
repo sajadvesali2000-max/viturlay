@@ -1,104 +1,182 @@
 
 import os
 import re
-import json
 import time
-import asyncio
+import json
+import shutil
 import secrets
+import asyncio
+import hmac
 
 from pathlib import Path
+from datetime import timedelta
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import (
+    FastAPI,
+    WebSocket,
+    WebSocketDisconnect,
+    HTTPException,
+    UploadFile,
+    File,
+    Header
+)
+
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from livekit import api
 
 
-# ==========================================
-# HAMMEET - Main Backend
-# ==========================================
-
-APP_DIR = Path(__file__).resolve().parent
-
-MAX_PARTICIPANTS = 4
-MAX_ROOMS = 300
-
-MAX_MESSAGE_SIZE = 200_000
-MAX_CHAT_LENGTH = 500
-MAX_NAME_LENGTH = 30
-
-ROOM_PATTERN = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
+# ==================================================
+# HAMMEET BACKEND
+# ==================================================
 
 app = FastAPI(
     title="HAMMEET",
-    description="Iranian Online Meeting Platform",
-    version="1.0.0"
+    description="Online Classroom Platform",
+    version="2.0.0"
 )
 
+MAX_PARTICIPANTS = 50
+MAX_PUBLISHERS = 10
+MAX_ROOMS = 250
 
-# ==========================================
-# حافظه موقت اتاق ها
-# ==========================================
+MAX_CHAT_LENGTH = 500
+CHAT_COOLDOWN = 5
 
-# ساختار:
-#
-# rooms = {
-#   "room_id": {
-#       "client_id": {
-#           "ws": websocket,
-#           "name": "User",
-#           "last_chat": 0
-#       }
-#   }
-# }
+MAX_WS_MESSAGE = 64_000
+
+MAX_FILE_SIZE = 25 * 1024 * 1024
+MAX_ROOM_STORAGE = 100 * 1024 * 1024
+MAX_FILES_PER_ROOM = 60
+
+ROOM_PATTERN = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
+
+FILE_ROOT = Path(
+    os.getenv("UPLOAD_DIR", "/tmp/hammeet_uploads")
+)
+
+FILE_ROOT.mkdir(
+    parents=True,
+    exist_ok=True
+)
 
 rooms = {}
 
+room_lock = asyncio.Lock()
 
-# ==========================================
-# ابزارهای عمومی
-# ==========================================
 
-async def safe_send(websocket, data):
+# ==================================================
+# UTILITIES
+# ==================================================
+
+def clean_name(value):
+
+    value = str(value or "").strip()
+
+    value = "".join(
+        char for char in value
+        if char.isprintable()
+    )
+
+    return value[:30] or "مهمان"
+
+
+def valid_room_id(room_id):
+
+    return bool(
+        ROOM_PATTERN.fullmatch(room_id)
+    )
+
+
+def valid_point(value):
 
     try:
-        await websocket.send_json(data)
+
+        value = float(value)
+
+        if not 0 <= value <= 1:
+            return None
+
+        return value
+
+    except (ValueError, TypeError):
+
+        return None
+
+
+async def safe_send(ws, data):
+
+    try:
+
+        await ws.send_json(data)
         return True
 
     except Exception:
+
         return False
 
 
 async def broadcast(room, data, exclude=None):
 
-    for client_id, client in list(room.items()):
+    for client_id, client in list(
+        room["clients"].items()
+    ):
 
         if client_id == exclude:
             continue
 
-        await safe_send(client["ws"], data)
+        await safe_send(
+            client["ws"],
+            data
+        )
 
 
-def valid_room_id(room_id):
+def public_file(file_id, item):
 
-    return bool(ROOM_PATTERN.fullmatch(room_id))
+    return {
+        "file_id": file_id,
+        "name": item["name"],
+        "size": item["size"],
+        "uploader": item["uploader"]
+    }
 
 
-# ==========================================
-# تنظیمات امنیتی HTTP
-# ==========================================
+def authenticate(room_id, session_key):
+
+    room = rooms.get(room_id)
+
+    if not room or not session_key:
+        return None
+
+    for client_id, client in room["clients"].items():
+
+        if hmac.compare_digest(
+            client["session_key"],
+            session_key
+        ):
+
+            return client_id, client
+
+    return None
+
+
+# ==================================================
+# SECURITY HEADERS
+# ==================================================
 
 @app.middleware("http")
-async def security_headers(request, call_next):
+async def add_security_headers(request, call_next):
 
     response = await call_next(request)
 
     response.headers["X-Content-Type-Options"] = "nosniff"
 
-    response.headers["Referrer-Policy"] = (
-        "strict-origin-when-cross-origin"
-    )
+    response.headers["Referrer-Policy"] = "no-referrer"
 
     response.headers["Permissions-Policy"] = (
-        "camera=(self), microphone=(self), display-capture=(self)"
+        "camera=(self), microphone=(self), "
+        "display-capture=(self)"
     )
 
     response.headers["Cache-Control"] = "no-store"
@@ -106,51 +184,64 @@ async def security_headers(request, call_next):
     return response
 
 
-# ==========================================
-# صفحه اصلی
-# ==========================================
+# ==================================================
+# FRONTEND
+# ==================================================
 
 @app.get("/")
 async def home():
 
-    frontend = APP_DIR / "index.html"
+    file = Path(__file__).parent / "index.html"
 
-    if not frontend.exists():
+    if not file.exists():
 
-        return JSONResponse(
-            {
-                "error": "index.html not found"
-            },
-            status_code=500
+        raise HTTPException(
+            status_code=500,
+            detail="index.html not found"
         )
 
     return FileResponse(
-        frontend,
+        file,
         media_type="text/html"
     )
 
 
-# ==========================================
-# سلامت سرور
-# ==========================================
+# ==================================================
+# HEALTH CHECK
+# ==================================================
 
 @app.get("/health")
 async def health():
 
+    participants = sum(
+        len(room["clients"])
+        for room in rooms.values()
+    )
+
     return {
         "status": "online",
         "application": "HAMMEET",
+        "version": "2.0.0",
         "active_rooms": len(rooms),
-        "version": "1.0.0"
+        "participants": participants,
+        "room_limit": MAX_PARTICIPANTS,
+        "publisher_limit": MAX_PUBLISHERS
     }
 
 
-# ==========================================
-# ساخت اتاق جدید
-# ==========================================
+# ==================================================
+# CREATE ROOM
+# ==================================================
 
 @app.post("/api/rooms")
 async def create_room():
+
+    if len(rooms) >= MAX_ROOMS:
+
+        raise HTTPException(
+            status_code=503,
+            detail="ظرفیت ساخت کلاس تکمیل شده است."
+        )
 
     room_id = secrets.token_urlsafe(9)
 
@@ -160,160 +251,168 @@ async def create_room():
     }
 
 
-# ==========================================
-# تنظیمات WebRTC
-# ==========================================
+# ==================================================
+# LIVEKIT TOKEN MODEL
+# ==================================================
 
-@app.get("/api/config")
-async def rtc_config():
+class TokenRequest(BaseModel):
 
-    # ارتباط پایه
-    ice_servers = [
-        {
-            "urls": [
-                "stun:stun.l.google.com:19302"
-            ]
-        }
-    ]
+    room_id: str
+    client_id: str
+    session_key: str
 
-    # اطلاعات TURN از متغیرهای محیطی
-    turn_url = os.getenv("TURN_URL", "").strip()
 
-    turn_username = os.getenv(
-        "TURN_USERNAME",
+# ==================================================
+# LIVEKIT ACCESS TOKEN
+# ==================================================
+
+@app.post("/api/token")
+async def create_livekit_token(data: TokenRequest):
+
+    livekit_url = os.getenv(
+        "LIVEKIT_URL",
         ""
     ).strip()
 
-    turn_credential = os.getenv(
-        "TURN_CREDENTIAL",
+    livekit_key = os.getenv(
+        "LIVEKIT_API_KEY",
         ""
     ).strip()
 
-    # پشتیبانی از چند نشانی TURN
-    turn_urls = [
-        url.strip()
-        for url in turn_url.split(",")
-        if url.strip()
-    ]
+    livekit_secret = os.getenv(
+        "LIVEKIT_API_SECRET",
+        ""
+    ).strip()
 
-    if (
-        turn_urls
-        and turn_username
-        and turn_credential
-    ):
+    if not all([
+        livekit_url,
+        livekit_key,
+        livekit_secret
+    ]):
 
-        ice_servers.append(
-            {
-                "urls": turn_urls,
-                "username": turn_username,
-                "credential": turn_credential
-            }
+        raise HTTPException(
+            status_code=503,
+            detail="تنظیمات سرویس رسانه هنوز تکمیل نشده است."
         )
 
+    if not valid_room_id(data.room_id):
+
+        raise HTTPException(
+            status_code=400,
+            detail="شناسه کلاس نامعتبر است."
+        )
+
+    async with room_lock:
+
+        room = rooms.get(data.room_id)
+
+        if not room:
+
+            raise HTTPException(
+                status_code=404,
+                detail="کلاس پیدا نشد."
+            )
+
+        client = room["clients"].get(
+            data.client_id
+        )
+
+        if not client:
+
+            raise HTTPException(
+                status_code=403,
+                detail="کاربر دیگر در کلاس حضور ندارد."
+            )
+
+        if not hmac.compare_digest(
+            client["session_key"],
+            data.session_key
+        ):
+
+            raise HTTPException(
+                status_code=403,
+                detail="مجوز ورود نامعتبر است."
+            )
+
+        can_publish = client["can_publish"]
+
+        username = client["name"]
+
+    # صدور دسترسی محدود برای هر شرکت‌کننده
+    grants = api.VideoGrants(
+
+        room_join=True,
+
+        room=data.room_id,
+
+        can_publish=can_publish,
+
+        can_subscribe=True,
+
+        can_publish_data=True
+
+    )
+
+    token = (
+        api.AccessToken(
+            livekit_key,
+            livekit_secret
+        )
+        .with_identity(data.client_id)
+        .with_name(username)
+        .with_ttl(timedelta(hours=3))
+        .with_grants(grants)
+        .to_jwt()
+    )
+
     return {
-        "iceServers": ice_servers
+        "url": livekit_url,
+        "token": token,
+        "can_publish": can_publish
     }
 
 
-# ==========================================
-# مدیریت پیام‌های سیگنالینگ
-# ==========================================
+# ==================================================
+# WEBSOCKET CLASSROOM
+# ==================================================
 
 @app.websocket("/ws/{room_id}")
-async def room_socket(
+async def classroom_socket(
     websocket: WebSocket,
     room_id: str
 ):
 
-    # اعتبارسنجی شناسه
+    await websocket.accept()
+
     if not valid_room_id(room_id):
+
+        await safe_send(
+            websocket,
+            {
+                "type": "error",
+                "message": "شناسه کلاس نامعتبر است."
+            }
+        )
 
         await websocket.close(code=1008)
         return
 
-    await websocket.accept()
+    username = clean_name(
+        websocket.query_params.get("name")
+    )
 
     client_id = secrets.token_urlsafe(12)
 
-    joined = False
+    session_key = secrets.token_urlsafe(32)
 
     room = None
-    username = "مهمان"
+    joined = False
 
-    try:
+    # ----------------------------------------------
+    # REGISTER PARTICIPANT
+    # ----------------------------------------------
 
-        # ----------------------------------
-        # دریافت اطلاعات اولیه ورود
-        # ----------------------------------
-
-        try:
-
-            raw = await asyncio.wait_for(
-                websocket.receive_text(),
-                timeout=15
-            )
-
-        except asyncio.TimeoutError:
-
-            await safe_send(
-                websocket,
-                {
-                    "type": "error",
-                    "message": "زمان ورود به پایان رسید."
-                }
-            )
-
-            await websocket.close(code=1008)
-            return
-
-        if len(raw) > 10_000:
-
-            await websocket.close(code=1009)
-            return
-
-        try:
-
-            initial = json.loads(raw)
-
-        except json.JSONDecodeError:
-
-            await websocket.close(code=1008)
-            return
-
-        if not isinstance(initial, dict):
-
-            await websocket.close(code=1008)
-            return
-
-        if initial.get("type") != "join":
-
-            await safe_send(
-                websocket,
-                {
-                    "type": "error",
-                    "message": "درخواست ورود نامعتبر است."
-                }
-            )
-
-            await websocket.close(code=1008)
-            return
-
-        # ----------------------------------
-        # دریافت نام کاربر
-        # ----------------------------------
-
-        username = str(
-            initial.get("name", "")
-        ).strip()
-
-        username = username[:MAX_NAME_LENGTH]
-
-        if not username:
-            username = "مهمان"
-
-        # ----------------------------------
-        # ایجاد یا دریافت اتاق
-        # ----------------------------------
+    async with room_lock:
 
         room = rooms.get(room_id)
 
@@ -332,146 +431,176 @@ async def room_socket(
                 await websocket.close(code=1013)
                 return
 
-            room = {}
+            room = {
+                "clients": {},
+                "owner": None,
+                "board": [],
+                "files": {},
+                "chat_history": []
+            }
+
             rooms[room_id] = room
 
-        # ----------------------------------
-        # بررسی ظرفیت اتاق
-        # ----------------------------------
+        clients = room["clients"]
 
-        if len(room) >= MAX_PARTICIPANTS:
+        if len(clients) >= MAX_PARTICIPANTS:
 
             await safe_send(
                 websocket,
                 {
                     "type": "error",
-                    "message": "ظرفیت این جلسه تکمیل شده است."
+                    "message": "این کلاس به ظرفیت ۵۰ نفر رسیده است."
                 }
             )
 
             await websocket.close(code=1008)
             return
 
-        # ----------------------------------
-        # اطلاعات افراد حاضر در جلسه
-        # ----------------------------------
+        # اولین واردشونده مدیر می‌شود
+        is_first = len(clients) == 0
 
-        existing_peers = [
-            {
-                "id": peer_id,
-                "name": peer["name"]
-            }
+        role = "teacher" if is_first else "student"
 
-            for peer_id, peer in room.items()
-        ]
+        if is_first:
+            room["owner"] = client_id
 
-        # ----------------------------------
-        # ثبت شرکت کننده
-        # ----------------------------------
+        # اختصاص حداکثر ۱۰ جایگاه انتشار
+        used_slots = sum(
+            1
+            for item in clients.values()
+            if item["can_publish"]
+        )
 
-        room[client_id] = {
+        can_publish = used_slots < MAX_PUBLISHERS
+
+        client = {
             "ws": websocket,
             "name": username,
+            "session_key": session_key,
+            "role": role,
+            "can_publish": can_publish,
             "last_chat": 0
         }
 
+        existing = [
+            {
+                "id": cid,
+                "name": item["name"],
+                "role": item["role"],
+                "can_publish": item["can_publish"]
+            }
+
+            for cid, item in clients.items()
+        ]
+
+        clients[client_id] = client
+
         joined = True
 
-        # ----------------------------------
-        # اطلاع ورود به کاربر جدید
-        # ----------------------------------
-
-        await safe_send(
-            websocket,
+        # اطلاعات اولیه کاربر
+        participant_list = [
             {
-                "type": "joined",
-                "client_id": client_id,
-                "room_id": room_id,
-                "peers": existing_peers
+                "id": cid,
+                "name": item["name"],
+                "role": item["role"],
+                "can_publish": item["can_publish"]
             }
-        )
 
-        # ----------------------------------
-        # اطلاع به دیگران
-        # ----------------------------------
+            for cid, item in clients.items()
+        ]
 
-        await broadcast(
-            room,
-            {
-                "type": "peer_joined",
-                "id": client_id,
-                "name": username
-            },
-            exclude=client_id
-        )
+        initial_data = {
+            "type": "joined",
+            "client_id": client_id,
+            "session_key": session_key,
+            "room_id": room_id,
+            "role": role,
+            "can_publish": can_publish,
+            "participants": participant_list,
+            "board": room["board"],
+            "chat_history": room["chat_history"],
+            "files": [
+                public_file(fid, item)
+                for fid, item in room["files"].items()
+            ]
+        }
 
-        # ==================================
-        # حلقه اصلی دریافت اطلاعات
-        # ==================================
+    # ----------------------------------------------
+    # SEND INITIAL DATA
+    # ----------------------------------------------
+
+    await safe_send(
+        websocket,
+        initial_data
+    )
+
+    # ----------------------------------------------
+    # ANNOUNCE NEW PARTICIPANT
+    # ----------------------------------------------
+
+    await broadcast(
+        room,
+        {
+            "type": "peer_joined",
+            "id": client_id,
+            "name": username,
+            "role": role,
+            "can_publish": can_publish
+        },
+        exclude=client_id
+    )
+
+    try:
+
+        # ==========================================
+        # MAIN MESSAGE LOOP
+        # ==========================================
 
         while True:
 
-            raw_message = await websocket.receive_text()
+            raw = await websocket.receive_text()
 
-            # جلوگیری از پیام‌های بیش از اندازه بزرگ
-            if len(raw_message) > MAX_MESSAGE_SIZE:
-                await websocket.close(code=1009)
-                break
+            if len(raw) > MAX_WS_MESSAGE:
+
+                await safe_send(
+                    websocket,
+                    {
+                        "type": "error",
+                        "message": "پیام بیش از اندازه بزرگ است."
+                    }
+                )
+
+                continue
 
             try:
 
-                message = json.loads(raw_message)
+                message = json.loads(raw)
 
             except json.JSONDecodeError:
+
                 continue
 
             if not isinstance(message, dict):
                 continue
 
-            message_type = message.get("type")
+            kind = message.get("type")
 
-            # --------------------------------
-            # WebRTC Signaling
-            # --------------------------------
+            # --------------------------------------
+            # HEARTBEAT
+            # --------------------------------------
 
-            if message_type in (
-                "offer",
-                "answer",
-                "candidate"
-            ):
-
-                target_id = str(
-                    message.get("to", "")
-                )
-
-                payload = message.get("data")
-
-                if not target_id:
-                    continue
-
-                target = room.get(target_id)
-
-                if target is None:
-                    continue
-
-                if target_id == client_id:
-                    continue
+            if kind == "ping":
 
                 await safe_send(
-                    target["ws"],
-                    {
-                        "type": message_type,
-                        "from": client_id,
-                        "name": username,
-                        "data": payload
-                    }
+                    websocket,
+                    {"type": "pong"}
                 )
 
-            # --------------------------------
-            # پیام‌رسانی
-            # --------------------------------
+            # --------------------------------------
+            # CHAT
+            # --------------------------------------
 
-            elif message_type == "chat":
+            elif kind == "chat":
 
                 text = str(
                     message.get("text", "")
@@ -484,13 +613,29 @@ async def room_socket(
 
                 now = time.monotonic()
 
-                client = room.get(client_id)
+                remaining = (
+                    CHAT_COOLDOWN
+                    - (now - client["last_chat"])
+                )
 
-                if client is None:
-                    break
+                if remaining > 0:
 
-                # محدودیت ساده ارسال پیام
-                if now - client["last_chat"] < 0.4:
+                    await safe_send(
+                        websocket,
+                        {
+                            "type": "error",
+                            "code": "CHAT_COOLDOWN",
+                            "retry_after": max(
+                                1,
+                                int(remaining) + 1
+                            ),
+                            "message": (
+                                "برای ارسال پیام بعدی "
+                                "باید ۵ ثانیه صبر کنی."
+                            )
+                        }
+                    )
+
                     continue
 
                 client["last_chat"] = now
@@ -503,26 +648,228 @@ async def room_socket(
                     "timestamp": int(time.time())
                 }
 
-                # ارسال به تمام افراد جلسه
+                room["chat_history"].append(
+                    chat_message
+                )
+
+                room["chat_history"] = (
+                    room["chat_history"][-100:]
+                )
+
                 await broadcast(
                     room,
                     chat_message
                 )
 
-            # --------------------------------
-            # پیام بررسی اتصال
-            # --------------------------------
+            # --------------------------------------
+            # BOARD: BEGIN STROKE
+            # --------------------------------------
 
-            elif message_type == "ping":
+            elif kind == "board_begin":
 
-                await safe_send(
-                    websocket,
-                    {
-                        "type": "pong"
-                    }
+                if client["role"] != "teacher":
+
+                    await safe_send(
+                        websocket,
+                        {
+                            "type": "error",
+                            "message": (
+                                "فقط مدیر کلاس اجازه "
+                                "نوشتن روی تخته را دارد."
+                            )
+                        }
+                    )
+
+                    continue
+
+                stroke = message.get("stroke", {})
+
+                if not isinstance(stroke, dict):
+                    continue
+
+                stroke_id = str(
+                    stroke.get("id", "")
                 )
 
-            # سایر انواع پیام پذیرفته نمی‌شوند.
+                color = str(
+                    stroke.get("color", "#29245f")
+                )
+
+                if not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,60}",
+                    stroke_id
+                ):
+                    continue
+
+                if not re.fullmatch(
+                    r"#[0-9a-fA-F]{6}",
+                    color
+                ):
+                    color = "#29245f"
+
+                points = stroke.get("points", [])
+
+                if not isinstance(points, list):
+                    continue
+
+                if not points or len(points) > 2:
+                    continue
+
+                first = points[0]
+
+                if not isinstance(first, dict):
+                    continue
+
+                x = valid_point(first.get("x"))
+                y = valid_point(first.get("y"))
+
+                if x is None or y is None:
+                    continue
+
+                try:
+
+                    width = float(
+                        stroke.get("width", 4)
+                    )
+
+                except (ValueError, TypeError):
+
+                    width = 4
+
+                width = max(
+                    1,
+                    min(30, width)
+                )
+
+                saved_stroke = {
+                    "id": stroke_id,
+                    "color": color,
+                    "width": width,
+                    "erase": bool(
+                        stroke.get("erase", False)
+                    ),
+                    "points": [
+                        {"x": x, "y": y}
+                    ]
+                }
+
+                room["board"].append(
+                    saved_stroke
+                )
+
+                # محدودیت حافظه تخته
+                if len(room["board"]) > 400:
+                    room["board"] = room["board"][-400:]
+
+                await broadcast(
+                    room,
+                    {
+                        "type": "board_begin",
+                        "stroke": saved_stroke
+                    },
+                    exclude=client_id
+                )
+
+            # --------------------------------------
+            # BOARD: POINT
+            # --------------------------------------
+
+            elif kind == "board_point":
+
+                if client["role"] != "teacher":
+                    continue
+
+                stroke_id = str(
+                    message.get("id", "")
+                )
+
+                x = valid_point(
+                    message.get("x")
+                )
+
+                y = valid_point(
+                    message.get("y")
+                )
+
+                if x is None or y is None:
+                    continue
+
+                target = None
+
+                for stroke in reversed(room["board"]):
+
+                    if stroke["id"] == stroke_id:
+                        target = stroke
+                        break
+
+                if target is None:
+                    continue
+
+                if len(target["points"]) >= 1500:
+                    continue
+
+                point = {
+                    "x": x,
+                    "y": y
+                }
+
+                target["points"].append(point)
+
+                await broadcast(
+                    room,
+                    {
+                        "type": "board_point",
+                        "id": stroke_id,
+                        "x": x,
+                        "y": y
+                    },
+                    exclude=client_id
+                )
+
+            # --------------------------------------
+            # BOARD: END STROKE
+            # --------------------------------------
+
+            elif kind == "board_end":
+
+                if client["role"] != "teacher":
+                    continue
+
+                await broadcast(
+                    room,
+                    {
+                        "type": "board_end",
+                        "id": str(message.get("id", ""))
+                    },
+                    exclude=client_id
+                )
+
+            # --------------------------------------
+            # BOARD: CLEAR
+            # --------------------------------------
+
+            elif kind == "board_clear":
+
+                if client["role"] != "teacher":
+                    continue
+
+                room["board"].clear()
+
+                await broadcast(
+                    room,
+                    {
+                        "type": "board_clear"
+                    },
+                    exclude=client_id
+                )
+
+            # --------------------------------------
+            # UNKNOWN MESSAGE
+            # --------------------------------------
+
+            else:
+
+                continue
 
     except WebSocketDisconnect:
 
@@ -537,30 +884,375 @@ async def room_socket(
 
     finally:
 
-        # ==================================
-        # پاکسازی هنگام خروج
-        # ==================================
+        # ==========================================
+        # REMOVE PARTICIPANT
+        # ==========================================
 
-        if joined and room is not None:
+        if joined:
 
-            room.pop(client_id, None)
+            role_changed = None
+            promoted_media = None
+            empty_room = False
 
-            await broadcast(
-                room,
-                {
-                    "type": "peer_left",
-                    "id": client_id,
-                    "name": username
-                }
+            async with room_lock:
+
+                current_room = rooms.get(room_id)
+
+                if current_room:
+
+                    removed = current_room[
+                        "clients"
+                    ].pop(client_id, None)
+
+                    if removed:
+
+                        # انتقال مدیریت به قدیمی‌ترین عضو
+                        if current_room["owner"] == client_id:
+
+                            if current_room["clients"]:
+
+                                new_owner_id = next(
+                                    iter(current_room["clients"])
+                                )
+
+                                new_owner = current_room[
+                                    "clients"
+                                ][new_owner_id]
+
+                                new_owner["role"] = "teacher"
+
+                                current_room["owner"] = (
+                                    new_owner_id
+                                )
+
+                                role_changed = {
+                                    "type": "role_changed",
+                                    "id": new_owner_id,
+                                    "name": new_owner["name"],
+                                    "role": "teacher"
+                                }
+
+                            else:
+
+                                current_room["owner"] = None
+
+                        # آزاد شدن جایگاه انتشار
+                        if removed["can_publish"]:
+
+                            for next_id, next_client in (
+                                current_room["clients"].items()
+                            ):
+
+                                if not next_client["can_publish"]:
+
+                                    next_client[
+                                        "can_publish"
+                                    ] = True
+
+                                    promoted_media = {
+                                        "ws": next_client["ws"],
+                                        "id": next_id
+                                    }
+
+                                    break
+
+                        empty_room = not current_room["clients"]
+
+                        if empty_room:
+
+                            rooms.pop(room_id, None)
+
+            # اطلاع خروج
+            if not empty_room:
+
+                await broadcast(
+                    room,
+                    {
+                        "type": "peer_left",
+                        "id": client_id,
+                        "name": username
+                    }
+                )
+
+                if role_changed:
+
+                    await broadcast(
+                        room,
+                        role_changed
+                    )
+
+                if promoted_media:
+
+                    await safe_send(
+                        promoted_media["ws"],
+                        {
+                            "type": "media_slot_granted",
+                            "id": promoted_media["id"]
+                        }
+                    )
+
+            else:
+
+                # حذف فایل‌های موقت پس از خروج آخرین نفر
+                try:
+
+                    folder = FILE_ROOT / room_id
+
+                    if folder.exists():
+                        shutil.rmtree(folder)
+
+                except Exception:
+                    pass
+
+
+# ==================================================
+# FILE UPLOAD
+# ==================================================
+
+@app.post("/api/files/{room_id}")
+async def upload_class_file(
+    room_id: str,
+    file: UploadFile = File(...),
+    x_session_key: str = Header(
+        default="",
+        alias="X-Session-Key"
+    )
+):
+
+    if not valid_room_id(room_id):
+
+        raise HTTPException(
+            status_code=400,
+            detail="شناسه کلاس نامعتبر است."
+        )
+
+    async with room_lock:
+
+        room = rooms.get(room_id)
+
+        authenticated = authenticate(
+            room_id,
+            x_session_key
+        )
+
+        if not room or not authenticated:
+
+            raise HTTPException(
+                status_code=403,
+                detail="برای ارسال فایل باید عضو کلاس باشی."
             )
 
-            # حذف اتاق خالی
-            if not room:
+        client_id, client = authenticated
 
-                rooms.pop(room_id, None)
+        if len(room["files"]) >= MAX_FILES_PER_ROOM:
+
+            raise HTTPException(
+                status_code=400,
+                detail="تعداد فایل‌های این کلاس به حد مجاز رسیده است."
+            )
+
+        current_storage = sum(
+            item["size"]
+            for item in room["files"].values()
+        )
+
+        uploader_name = client["name"]
+
+    original_name = str(
+        file.filename or "shared-file"
+    )
+
+    # حذف مسیرهای احتمالی از نام فایل
+    original_name = (
+        original_name
+        .replace("\\", "/")
+        .split("/")[-1]
+    )
+
+    original_name = "".join(
+        char
+        for char in original_name
+        if char.isprintable()
+    )[:150]
+
+    if not original_name:
+        original_name = "shared-file"
+
+    file_id = secrets.token_urlsafe(18)
+
+    folder = FILE_ROOT / room_id
+    folder.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    destination = folder / file_id
+
+    size = 0
+
+    try:
+
+        with open(destination, "wb") as output:
+
+            while True:
+
+                chunk = await file.read(
+                    1024 * 1024
+                )
+
+                if not chunk:
+                    break
+
+                size += len(chunk)
+
+                if size > MAX_FILE_SIZE:
+
+                    raise HTTPException(
+                        status_code=413,
+                        detail="حداکثر حجم هر فایل ۲۵ مگابایت است."
+                    )
+
+                if current_storage + size > MAX_ROOM_STORAGE:
+
+                    raise HTTPException(
+                        status_code=413,
+                        detail="فضای اشتراک فایل این کلاس تکمیل شده است."
+                    )
+
+                output.write(chunk)
+
+        if size == 0:
+
+            raise HTTPException(
+                status_code=400,
+                detail="فایل خالی است."
+            )
+
+    except Exception:
+
+        try:
+            destination.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+        raise
+
+    finally:
+
+        await file.close()
+
+    file_info = {
+        "name": original_name,
+        "size": size,
+        "uploader": uploader_name,
+        "path": str(destination)
+    }
+
+    async with room_lock:
+
+        room = rooms.get(room_id)
+
+        if not room or client_id not in room["clients"]:
+
+            destination.unlink(missing_ok=True)
+
+            raise HTTPException(
+                status_code=403,
+                detail="کاربر از کلاس خارج شده است."
+            )
+
+        room["files"][file_id] = file_info
+
+    public_info = public_file(
+        file_id,
+        file_info
+    )
+
+    await broadcast(
+        room,
+        {
+            "type": "file_shared",
+            "file": public_info
+        }
+    )
+
+    return {
+        "success": True,
+        "file": public_info
+    }
 
 
-# ==========================================
-# پایان بک‌اند
-# ==========================================
+# ==================================================
+# FILE DOWNLOAD
+# ==================================================
+
+@app.get("/api/files/{room_id}/{file_id}")
+async def download_class_file(
+    room_id: str,
+    file_id: str,
+    x_session_key: str = Header(
+        default="",
+        alias="X-Session-Key"
+    )
+):
+
+    if not valid_room_id(room_id):
+
+        raise HTTPException(
+            status_code=400,
+            detail="شناسه کلاس نامعتبر است."
+        )
+
+    async with room_lock:
+
+        room = rooms.get(room_id)
+
+        authenticated = authenticate(
+            room_id,
+            x_session_key
+        )
+
+        if not room or not authenticated:
+
+            raise HTTPException(
+                status_code=403,
+                detail="برای دریافت فایل باید عضو کلاس باشی."
+            )
+
+        file_info = room["files"].get(file_id)
+
+        if not file_info:
+
+            raise HTTPException(
+                status_code=404,
+                detail="فایل پیدا نشد."
+            )
+
+        file_path = Path(
+            file_info["path"]
+        )
+
+        file_name = file_info["name"]
+
+    if not file_path.is_file():
+
+        raise HTTPException(
+            status_code=404,
+            detail="فایل دیگر در دسترس نیست."
+        )
+
+    return FileResponse(
+        path=file_path,
+        filename=file_name,
+        media_type="application/octet-stream",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store"
+        }
+    )
+
+
+# ==================================================
+# END
+# ==================================================
 
