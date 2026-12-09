@@ -1,0 +1,1379 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#10121f">
+<title>HAMMEET | جلسات آنلاین</title>
+
+<style>
+:root{
+ --bg:#0e1020;
+ --panel:#191c30;
+ --panel2:#22263c;
+ --primary:#7668ed;
+ --primary2:#9b8cff;
+ --text:#f7f7ff;
+ --muted:#a5a9c1;
+ --green:#46d6a0;
+ --red:#ff637d;
+ --border:rgba(255,255,255,.09);
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:var(--bg);
+ color:var(--text);
+ font-family:Tahoma,Arial,sans-serif;
+ min-height:100vh;
+}
+button,input{font:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+
+.topbar{
+ height:75px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ padding:0 6%;
+ border-bottom:1px solid var(--border);
+}
+.brand{
+ display:flex;
+ align-items:center;
+ gap:12px;
+ font-size:21px;
+ font-weight:bold;
+}
+.logo{
+ width:42px;height:42px;
+ border-radius:14px;
+ background:linear-gradient(135deg,#8274ff,#5142bd);
+ display:grid;place-items:center;
+ font-size:19px;
+ box-shadow:0 5px 25px #7060e755;
+}
+.brand small{
+ display:block;
+ color:var(--muted);
+ font-size:10px;
+ margin-top:4px;
+ font-weight:normal;
+}
+.online{
+ color:var(--green);
+ font-size:12px;
+}
+.online:before{
+ content:"";
+ display:inline-block;
+ width:8px;height:8px;
+ border-radius:50%;
+ background:var(--green);
+ margin-left:7px;
+}
+
+.lobby{
+ width:min(1120px,92%);
+ margin:65px auto;
+ display:grid;
+ grid-template-columns:1.05fr .95fr;
+ gap:60px;
+ align-items:center;
+}
+.hero h1{
+ font-size:clamp(34px,5vw,57px);
+ line-height:1.6;
+ margin:14px 0;
+}
+.hero h1 span{color:var(--primary2)}
+.hero p{
+ color:var(--muted);
+ line-height:2.2;
+ font-size:15px;
+ max-width:490px;
+}
+.tag{
+ display:inline-flex;
+ padding:10px 15px;
+ background:#7465ed20;
+ border:1px solid #8274ff44;
+ color:#b9b0ff;
+ border-radius:30px;
+ font-size:12px;
+}
+.features{
+ display:flex;flex-wrap:wrap;
+ gap:10px;margin-top:24px;
+}
+.feature{
+ padding:10px 13px;
+ background:var(--panel);
+ border:1px solid var(--border);
+ border-radius:12px;
+ color:#ccd0e5;
+ font-size:12px;
+}
+.entry{
+ background:linear-gradient(145deg,#22253d,#17192c);
+ border:1px solid var(--border);
+ border-radius:25px;
+ padding:28px;
+ box-shadow:0 20px 70px #0005;
+}
+.entry h2{margin-top:0;font-size:23px}
+.entry p{color:var(--muted);font-size:13px;line-height:2}
+label{
+ display:block;
+ font-size:12px;
+ color:#c5c6db;
+ margin:16px 0 9px;
+}
+input{
+ width:100%;
+ padding:15px;
+ background:#101324;
+ color:white;
+ border:1px solid var(--border);
+ border-radius:12px;
+ outline:none;
+}
+input:focus{border-color:var(--primary)}
+.btn{
+ padding:14px 18px;
+ border:0;
+ border-radius:12px;
+ color:white;
+ font-weight:bold;
+ transition:.2s;
+}
+.btn:hover{filter:brightness(1.13);transform:translateY(-2px)}
+.primary{
+ background:linear-gradient(120deg,#8575ff,#5d4dd2);
+ box-shadow:0 5px 20px #7465ed30;
+}
+.secondary{
+ background:#30334c;
+ border:1px solid var(--border);
+}
+.full{width:100%;margin-top:14px}
+.joinline{
+ display:flex;
+ gap:9px;
+ margin-top:10px;
+}
+.joinline input{min-width:0}
+.joinline button{white-space:nowrap}
+.note{
+ margin-top:20px;
+ color:#858aa5;
+ font-size:11px;
+ line-height:2;
+}
+.art{
+ min-height:350px;
+ display:grid;
+ place-items:center;
+ position:relative;
+}
+.orbit{
+ width:300px;height:300px;
+ border:1px solid #8476ff50;
+ border-radius:50%;
+ display:grid;place-items:center;
+ box-shadow:0 0 80px #7162e522,inset 0 0 80px #7162e515;
+ position:relative;
+}
+.orbit:before,.orbit:after{
+ content:"";
+ position:absolute;
+ border:1px solid #8476ff35;
+ border-radius:50%;
+}
+.orbit:before{inset:30px}
+.orbit:after{inset:65px}
+.orbit-core{
+ width:125px;height:125px;
+ background:linear-gradient(135deg,#8677ff,#5142b8);
+ display:grid;place-items:center;
+ font-size:55px;
+ border-radius:35px;
+ transform:rotate(-8deg);
+ box-shadow:0 20px 60px #7c6cff60;
+}
+.float{
+ position:absolute;
+ background:#242740;
+ border:1px solid var(--border);
+ padding:12px 16px;
+ border-radius:14px;
+ font-size:13px;
+ box-shadow:0 10px 30px #0005;
+}
+.f1{top:35px;right:5px}
+.f2{bottom:35px;left:2px}
+.f3{bottom:60px;right:0}
+
+/* Meeting */
+
+#meeting{min-height:100vh}
+.meeting-header{
+ height:72px;
+ padding:0 22px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ border-bottom:1px solid var(--border);
+ gap:12px;
+}
+.room-info{display:flex;align-items:center;gap:12px}
+.room-name{font-weight:bold;font-size:15px}
+.room-code{
+ font-size:11px;
+ color:#c5bcff;
+ background:#7566e92a;
+ padding:9px 12px;
+ border-radius:9px;
+ direction:ltr;
+}
+.status{
+ color:var(--green);
+ font-size:11px;
+}
+.meeting-layout{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) 310px;
+ min-height:calc(100vh - 150px);
+}
+.video-area{
+ padding:20px;
+ min-width:0;
+}
+.video-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:14px;
+ min-height:420px;
+}
+.video-tile{
+ position:relative;
+ background:linear-gradient(140deg,#292d49,#171a2a);
+ border:1px solid var(--border);
+ border-radius:19px;
+ overflow:hidden;
+ min-height:230px;
+ display:grid;
+ place-items:center;
+}
+.video-tile video{
+ width:100%;
+ height:100%;
+ position:absolute;
+ inset:0;
+ object-fit:cover;
+ background:#171a2a;
+ display:none;
+ transform:scaleX(1);
+}
+.video-tile.has-video video{display:block}
+.video-placeholder{
+ font-size:47px;
+ color:#aaa3ff;
+ width:85px;height:85px;
+ border-radius:50%;
+ background:#7566e925;
+ display:grid;place-items:center;
+}
+.video-name{
+ position:absolute;
+ bottom:12px;
+ right:12px;
+ z-index:2;
+ padding:9px 12px;
+ background:#090b18bb;
+ border-radius:9px;
+ font-size:12px;
+}
+.video-tile.has-video .video-name{background:#090b1890}
+.self-badge{
+ position:absolute;
+ top:12px;
+ right:12px;
+ z-index:2;
+ background:#7668ed;
+ padding:6px 9px;
+ border-radius:7px;
+ font-size:10px;
+}
+.controlbar{
+ min-height:78px;
+ background:#181b2e;
+ border-top:1px solid var(--border);
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-wrap:wrap;
+ gap:12px;
+ padding:12px;
+}
+.control{
+ border:1px solid var(--border);
+ background:#292d45;
+ color:white;
+ border-radius:14px;
+ min-width:54px;
+ min-height:48px;
+ padding:9px 15px;
+ font-size:12px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:7px;
+}
+.control.active{background:#7668ed}
+.control.danger{background:#e94e69}
+.control:disabled{opacity:.5;cursor:not-allowed}
+.sidebar{
+ border-right:1px solid var(--border);
+ background:#15182a;
+ padding:18px;
+ display:flex;
+ flex-direction:column;
+}
+.side-title{
+ font-size:16px;
+ font-weight:bold;
+ margin-bottom:18px;
+}
+.chat-messages{
+ flex:1;
+ overflow-y:auto;
+ min-height:180px;
+ max-height:calc(100vh - 280px);
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+}
+.chat-message{
+ background:#22263c;
+ border-radius:12px;
+ padding:11px;
+ max-width:95%;
+ overflow-wrap:anywhere;
+}
+.chat-message.mine{
+ background:#39316a;
+ align-self:flex-start;
+}
+.chat-user{
+ font-size:10px;
+ color:#b9adff;
+ margin-bottom:7px;
+}
+.chat-text{font-size:12px;line-height:1.9}
+.chat-time{
+ font-size:9px;
+ color:#969bb4;
+ margin-top:5px;
+}
+.chat-form{
+ display:flex;
+ gap:7px;
+ margin-top:13px;
+}
+.chat-form input{min-width:0;padding:12px}
+.chat-form button{
+ background:var(--primary);
+ color:white;
+ border:0;
+ border-radius:10px;
+ padding:0 15px;
+}
+.mobile-chat-close{display:none}
+.toast{
+ position:fixed;
+ bottom:95px;
+ left:50%;
+ transform:translateX(-50%);
+ background:#272b43;
+ border:1px solid var(--border);
+ padding:13px 20px;
+ border-radius:12px;
+ z-index:20;
+ font-size:12px;
+ max-width:90%;
+ text-align:center;
+ box-shadow:0 10px 35px #0006;
+}
+.footer-text{
+ text-align:center;
+ color:#777d99;
+ font-size:10px;
+ padding:12px;
+}
+@media(max-width:850px){
+ .lobby{grid-template-columns:1fr;margin:35px auto;gap:25px}
+ .art{min-height:240px;grid-row:1}
+ .orbit{width:220px;height:220px}
+ .orbit-core{width:95px;height:95px;font-size:40px}
+ .f1{top:0}.f2{bottom:0}
+ .meeting-layout{grid-template-columns:1fr}
+ .sidebar{
+  position:fixed;
+  inset:72px 0 75px 0;
+  z-index:10;
+  border:0;
+  padding:15px;
+ }
+ .sidebar.closed{display:none}
+ .chat-messages{max-height:calc(100vh - 230px)}
+ .video-grid{min-height:300px}
+}
+@media(max-width:520px){
+ .topbar{height:65px;padding:0 16px}
+ .lobby{margin:22px auto}
+ .entry{padding:20px}
+ .hero h1{font-size:34px}
+ .art{min-height:205px}
+ .orbit{width:180px;height:180px}
+ .orbit-core{width:80px;height:80px;font-size:34px}
+ .float{font-size:10px;padding:9px}
+ .meeting-header{height:65px;padding:0 10px}
+ .room-name{font-size:12px}
+ .room-code{padding:7px;font-size:10px}
+ .video-area{padding:9px}
+ .video-grid{
+  grid-template-columns:1fr;
+  gap:9px;
+  min-height:auto;
+ }
+ .video-tile{min-height:240px}
+ .controlbar{gap:7px;padding:9px}
+ .control{min-width:46px;padding:9px;font-size:10px}
+ .control .control-label{display:none}
+}
+</style>
+</head>
+
+<body>
+
+<header class="topbar">
+ <div class="brand">
+  <div class="logo">H</div>
+  <div>
+   HAMMEET
+   <small>ارتباط هوشمند، ساده و سریع</small>
+  </div>
+ </div>
+ <div class="online">سامانه آماده است</div>
+</header>
+
+<!-- صفحه ورود -->
+
+<main class="lobby" id="lobby">
+
+ <section class="hero">
+  <span class="tag">نسل جدید جلسات آنلاین</span>
+
+  <h1>
+   ارتباطی فراتر از<br>
+   <span>یک تماس ساده</span>
+  </h1>
+
+  <p>
+   اتاق اختصاصی خودت را بساز، دوستان و همکارانت را دعوت کن،
+   تصویر و صدای خودت را به اشتراک بگذار و در محیطی ساده
+   و حرفه‌ای جلسه برگزار کن.
+  </p>
+
+  <div class="features">
+   <div class="feature">🎥 تماس تصویری</div>
+   <div class="feature">🎙 صدای زنده</div>
+   <div class="feature">💬 گفت‌وگو</div>
+   <div class="feature">🖥 اشتراک صفحه</div>
+  </div>
+ </section>
+
+ <section class="entry">
+  <h2>شروع یک جلسه جدید</h2>
+  <p>نام نمایشی خودت را وارد کن تا وارد فضای جلسات شوی.</p>
+
+  <label for="nameInput">نام شما</label>
+  <input id="nameInput" maxlength="30"
+         placeholder="مثلاً سجاد">
+
+  <button class="btn primary full" id="createBtn">
+   ＋ ساخت جلسه جدید
+  </button>
+
+  <div style="text-align:center;color:#8f93ac;margin:19px 0">
+   یا ورود به جلسه دیگران
+  </div>
+
+  <label for="roomInput">کد جلسه</label>
+  <div class="joinline">
+   <input id="roomInput" maxlength="40"
+          placeholder="کد دعوت را وارد کن">
+   <button class="btn secondary" id="joinBtn">ورود</button>
+  </div>
+
+  <div class="note">
+   برای استفاده از دوربین و میکروفون، مرورگر باید مجوز دسترسی
+   داشته باشد. استفاده از HTTPS ضروری است.
+  </div>
+ </section>
+
+ <section class="art">
+  <div class="orbit">
+   <div class="orbit-core">H</div>
+  </div>
+  <div class="float f1">🎥 ارتباط تصویری</div>
+  <div class="float f2">🔒 اتاق اختصاصی</div>
+  <div class="float f3">⚡ ارتباط زنده</div>
+ </section>
+
+</main>
+
+<!-- محیط جلسه -->
+
+<section id="meeting" hidden>
+
+ <header class="meeting-header">
+  <div class="room-info">
+   <div class="logo">H</div>
+   <div>
+    <div class="room-name">جلسه آنلاین</div>
+    <div class="status" id="connectionStatus">در حال اتصال...</div>
+   </div>
+  </div>
+
+  <button class="btn secondary" id="copyBtn">
+   🔗 دعوت
+  </button>
+
+  <div class="room-code" id="roomCode">---</div>
+ </header>
+
+ <div class="meeting-layout">
+
+  <main class="video-area">
+   <div class="video-grid" id="videoGrid"></div>
+  </main>
+
+  <aside class="sidebar closed" id="sidebar">
+   <div class="side-title">
+    گفت‌وگوی جلسه
+    <button class="mobile-chat-close secondary"
+            id="chatClose">✕</button>
+   </div>
+
+   <div class="chat-messages" id="chatMessages">
+    <div style="color:#9095af;font-size:12px;line-height:2">
+     گفت‌وگوهای این جلسه اینجا نمایش داده می‌شوند.
+    </div>
+   </div>
+
+   <form class="chat-form" id="chatForm">
+    <input id="chatInput" maxlength="500"
+           placeholder="پیام خود را بنویس..."
+           autocomplete="off">
+    <button type="submit">ارسال</button>
+   </form>
+  </aside>
+
+ </div>
+
+ <footer class="controlbar">
+
+  <button class="control active" id="micBtn">
+   🎙 <span class="control-label">میکروفون</span>
+  </button>
+
+  <button class="control active" id="cameraBtn">
+   📷 <span class="control-label">دوربین</span>
+  </button>
+
+  <button class="control" id="screenBtn">
+   🖥 <span class="control-label">اشتراک صفحه</span>
+  </button>
+
+  <button class="control" id="chatBtn">
+   💬 <span class="control-label">چت</span>
+  </button>
+
+  <button class="control danger" id="leaveBtn">
+   ☎ <span class="control-label">خروج</span>
+  </button>
+
+ </footer>
+
+</section>
+
+<div class="toast" id="toast" hidden></div>
+
+<div class="footer-text" id="lobbyFooter">
+HAMMEET © 2026 — فضای ارتباطی نسل جدید
+</div>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+let ws = null;
+let localStream = null;
+let localId = null;
+let activeRoom = "";
+let currentVideoTrack = null;
+let displayTrack = null;
+let sharingScreen = false;
+let manuallyLeaving = false;
+let iceServers = [
+ {urls:"stun:stun.l.google.com:19302"}
+];
+
+const peers = new Map();
+const tiles = new Map();
+
+/* دریافت تنظیمات ارتباطی */
+
+const configPromise = fetch("/api/config")
+ .then(response => {
+  if(!response.ok) throw new Error("config");
+  return response.json();
+ })
+ .then(data => {
+  if(Array.isArray(data.iceServers)){
+   iceServers = data.iceServers;
+  }
+ })
+ .catch(() => {
+  console.warn("Using default STUN configuration");
+ });
+
+/* پیام‌های کوچک */
+
+let toastTimer;
+
+function toast(message){
+ const box = $("toast");
+ box.textContent = message;
+ box.hidden = false;
+ clearTimeout(toastTimer);
+ toastTimer = setTimeout(()=>box.hidden=true,3500);
+}
+
+/* ساخت کارت شرکت‌کننده */
+
+function createTile(id,name,isLocal=false){
+ let existing = tiles.get(id);
+ if(existing){
+  existing.name.textContent=name;
+  return existing;
+ }
+
+ const tile=document.createElement("div");
+ tile.className="video-tile";
+
+ const video=document.createElement("video");
+ video.autoplay=true;
+ video.playsInline=true;
+ video.muted=isLocal;
+
+ const avatar=document.createElement("div");
+ avatar.className="video-placeholder";
+ avatar.textContent="👤";
+
+ const title=document.createElement("div");
+ title.className="video-name";
+ title.textContent=name;
+
+ tile.appendChild(video);
+ tile.appendChild(avatar);
+ tile.appendChild(title);
+
+ if(isLocal){
+  const badge=document.createElement("div");
+  badge.className="self-badge";
+  badge.textContent="شما";
+  tile.appendChild(badge);
+ }
+
+ $("videoGrid").appendChild(tile);
+
+ const item={tile,video,name:title,avatar};
+
+ tiles.set(id,item);
+ updateCount();
+
+ return item;
+}
+
+function removeTile(id){
+ const item=tiles.get(id);
+ if(!item)return;
+ item.tile.remove();
+ tiles.delete(id);
+ updateCount();
+}
+
+function updateCount(){
+ const count=tiles.size;
+ $("connectionStatus").textContent=
+  `${count} شرکت‌کننده در جلسه`;
+}
+
+/* پیش‌نمایش تصویر خودمان */
+
+function updateSelfPreview(){
+ const item=tiles.get("self");
+ if(!item)return;
+
+ const tracks=[];
+ if(localStream){
+  for(const t of localStream.getAudioTracks()) tracks.push(t);
+ }
+ if(currentVideoTrack)tracks.push(currentVideoTrack);
+
+ item.video.srcObject=new MediaStream(tracks);
+
+ if(currentVideoTrack){
+  item.tile.classList.add("has-video");
+  item.avatar.hidden=true;
+ }else{
+  item.tile.classList.remove("has-video");
+  item.avatar.hidden=false;
+ }
+
+ item.video.play().catch(()=>{});
+}
+
+/* ارسال پیام به سرور */
+
+function send(data){
+ if(ws && ws.readyState===WebSocket.OPEN){
+  ws.send(JSON.stringify(data));
+  return true;
+ }
+ return false;
+}
+
+function signal(type,to,data){
+ send({type,to,data});
+}
+
+/* ساخت ارتباط بین دو شرکت‌کننده */
+
+function makePeer(peerId,name){
+ if(peers.has(peerId))return peers.get(peerId);
+
+ const pc=new RTCPeerConnection({
+  iceServers:iceServers
+ });
+
+ const videoTransceiver=pc.addTransceiver("video",{
+  direction:"sendrecv"
+ });
+
+ const record={
+  pc,
+  name,
+  videoSender:videoTransceiver.sender,
+  pendingCandidates:[]
+ };
+
+ peers.set(peerId,record);
+
+ if(currentVideoTrack){
+  videoTransceiver.sender.replaceTrack(currentVideoTrack)
+   .catch(console.error);
+ }
+
+ if(localStream){
+  for(const track of localStream.getAudioTracks()){
+   pc.addTrack(track,localStream);
+  }
+ }
+
+ pc.onicecandidate=event=>{
+  if(event.candidate){
+   signal("candidate",peerId,event.candidate.toJSON());
+  }
+ };
+
+ pc.ontrack=event=>{
+  const item=createTile(peerId,name);
+
+  if(event.streams && event.streams[0]){
+   item.video.srcObject=event.streams[0];
+  }else{
+   if(!item.video.srcObject){
+    item.video.srcObject=new MediaStream();
+   }
+   item.video.srcObject.addTrack(event.track);
+  }
+
+  if(event.track.kind==="video"){
+   item.tile.classList.add("has-video");
+   item.avatar.hidden=true;
+  }
+
+  item.video.play().catch(()=>{});
+ };
+
+ pc.onconnectionstatechange=()=>{
+  if(pc.connectionState==="failed"){
+   toast("ارتباط تصویری با یکی از کاربران برقرار نشد.");
+  }
+ };
+
+ return record;
+}
+
+async function flushCandidates(record){
+ const list=record.pendingCandidates.splice(0);
+
+ for(const candidate of list){
+  try{
+   await record.pc.addIceCandidate(candidate);
+  }catch(error){
+   console.warn("ICE candidate error",error);
+  }
+ }
+}
+
+/* مدیریت پیام‌های سرور */
+
+async function handleMessage(message){
+
+ switch(message.type){
+
+  case "joined":{
+   localId=message.client_id;
+   $("roomCode").textContent=activeRoom;
+   $("connectionStatus").textContent="متصل به جلسه";
+
+   createTile("self",$("nameInput").value.trim(),true);
+   updateSelfPreview();
+
+   for(const peer of message.peers || []){
+    const record=makePeer(peer.id,peer.name);
+
+    try{
+     const offer=await record.pc.createOffer();
+     await record.pc.setLocalDescription(offer);
+
+     signal(
+      "offer",
+      peer.id,
+      record.pc.localDescription.toJSON()
+     );
+
+    }catch(error){
+     console.error(error);
+     toast("خطا در برقراری تماس با شرکت‌کننده.");
+    }
+   }
+
+   break;
+  }
+
+  case "peer_joined":{
+   makePeer(message.id,message.name);
+   createTile(message.id,message.name);
+   toast(message.name+" وارد جلسه شد.");
+   break;
+  }
+
+  case "peer_left":{
+   const record=peers.get(message.id);
+
+   if(record){
+    record.pc.close();
+    peers.delete(message.id);
+   }
+
+   removeTile(message.id);
+   toast("یک شرکت‌کننده از جلسه خارج شد.");
+   break;
+  }
+
+  case "offer":{
+   const record=peers.get(message.from)
+    || makePeer(message.from,message.name);
+
+   try{
+    await record.pc.setRemoteDescription(message.data);
+    await flushCandidates(record);
+
+    const answer=await record.pc.createAnswer();
+    await record.pc.setLocalDescription(answer);
+
+    signal(
+     "answer",
+     message.from,
+     record.pc.localDescription.toJSON()
+    );
+
+   }catch(error){
+    console.error(error);
+    toast("خطا در دریافت تماس.");
+   }
+
+   break;
+  }
+
+  case "answer":{
+   const record=peers.get(message.from);
+   if(!record)return;
+
+   try{
+    await record.pc.setRemoteDescription(message.data);
+    await flushCandidates(record);
+   }catch(error){
+    console.error(error);
+   }
+
+   break;
+  }
+
+  case "candidate":{
+   const record=peers.get(message.from)
+    || makePeer(message.from,message.name);
+
+   try{
+    if(record.pc.remoteDescription){
+     await record.pc.addIceCandidate(message.data);
+    }else{
+     record.pendingCandidates.push(message.data);
+    }
+   }catch(error){
+    console.warn("Candidate error",error);
+   }
+
+   break;
+  }
+
+  case "chat":{
+   showChat(message);
+   break;
+  }
+
+  case "error":{
+   toast(message.message || "خطا در جلسه");
+   break;
+  }
+
+  case "pong":
+   break;
+ }
+}
+
+/* ساخت جلسه یا ورود */
+
+async function startRoom(roomId){
+
+ const name=$("nameInput").value.trim();
+
+ if(!name){
+  toast("ابتدا نام خودت را وارد کن.");
+  $("nameInput").focus();
+  return;
+ }
+
+ if(!roomId || roomId.length<4){
+  toast("کد جلسه معتبر نیست.");
+  return;
+ }
+
+ activeRoom=roomId;
+ manuallyLeaving=false;
+ localId=null;
+
+ $("lobby").hidden=true;
+ $("lobbyFooter").hidden=true;
+ $("meeting").hidden=false;
+ $("connectionStatus").textContent="در حال اتصال...";
+
+ history.replaceState(
+  null,
+  "",
+  "/?room="+encodeURIComponent(roomId)
+ );
+
+ $("roomCode").textContent=roomId;
+
+ $("videoGrid").replaceChildren();
+ tiles.clear();
+
+ try{
+  await configPromise;
+ }catch(error){
+  console.warn(error);
+ }
+
+ /* دریافت دوربین و صدا */
+
+ try{
+  localStream=await navigator.mediaDevices.getUserMedia({
+   audio:true,
+   video:{
+    width:{ideal:1280},
+    height:{ideal:720},
+    frameRate:{ideal:24,max:30}
+   }
+  });
+
+  currentVideoTrack=localStream.getVideoTracks()[0] || null;
+
+ }catch(error){
+  console.warn("Media permission error:",error);
+
+  localStream=new MediaStream();
+  currentVideoTrack=null;
+
+  toast("دسترسی دوربین یا میکروفون داده نشد؛ جلسه بدون رسانه باز می‌شود.");
+ }
+
+ /* اتصال وب‌سوکت */
+
+ const protocol=location.protocol==="https:" ? "wss:" : "ws:";
+
+ ws=new WebSocket(
+  protocol+"//"+location.host+
+  "/ws/"+encodeURIComponent(roomId)
+ );
+
+ ws.onopen=()=>{
+  $("connectionStatus").textContent="ارسال درخواست ورود...";
+
+  send({
+   type:"join",
+   name:name
+  });
+ };
+
+ ws.onmessage=async event=>{
+  try{
+   await handleMessage(JSON.parse(event.data));
+  }catch(error){
+   console.error(error);
+  }
+ };
+
+ ws.onerror=()=>{
+  toast("خطا در اتصال به سرور.");
+ };
+
+ ws.onclose=()=>{
+  if(!manuallyLeaving){
+   $("connectionStatus").textContent="ارتباط قطع شد";
+   toast("ارتباط با سرور قطع شده است.");
+  }
+ };
+}
+
+/* ساخت اتاق */
+
+$("createBtn").addEventListener("click",async()=>{
+
+ const button=$("createBtn");
+ button.disabled=true;
+ button.textContent="در حال ساخت...";
+
+ try{
+  const response=await fetch("/api/rooms",{
+   method:"POST"
+  });
+
+  if(!response.ok)throw new Error();
+
+  const data=await response.json();
+
+  await startRoom(data.room_id);
+
+ }catch(error){
+  toast("امکان ساخت جلسه وجود ندارد.");
+ }finally{
+  button.disabled=false;
+  button.textContent="＋ ساخت جلسه جدید";
+ }
+
+});
+
+/* ورود به اتاق */
+
+$("joinBtn").addEventListener("click",()=>{
+ const room=$("roomInput").value.trim();
+ startRoom(room);
+});
+
+$("roomInput").addEventListener("keydown",event=>{
+ if(event.key==="Enter")$("joinBtn").click();
+});
+
+$("nameInput").addEventListener("keydown",event=>{
+ if(event.key==="Enter")$("createBtn").click();
+});
+
+/* تغییر میکروفون */
+
+$("micBtn").addEventListener("click",()=>{
+ if(!localStream || !localStream.getAudioTracks().length){
+  toast("میکروفون در دسترس نیست.");
+  return;
+ }
+
+ const tracks=localStream.getAudioTracks();
+ const enabled=!tracks[0].enabled;
+
+ tracks.forEach(t=>t.enabled=enabled);
+
+ $("micBtn").classList.toggle("active",enabled);
+ $("micBtn").textContent=enabled
+  ?"🎙 میکروفون"
+  :"🔇 میکروفون خاموش";
+});
+
+/* تغییر دوربین */
+
+$("cameraBtn").addEventListener("click",()=>{
+ const track=localStream?.getVideoTracks()[0];
+
+ if(!track){
+  toast("دوربین در دسترس نیست.");
+  return;
+ }
+
+ track.enabled=!track.enabled;
+
+ $("cameraBtn").classList.toggle("active",track.enabled);
+ $("cameraBtn").textContent=track.enabled
+  ?"📷 دوربین"
+  :"🚫 دوربین خاموش";
+});
+
+/* اشتراک صفحه */
+
+$("screenBtn").addEventListener("click",async()=>{
+
+ if(sharingScreen){
+  await stopScreenShare();
+  return;
+ }
+
+ if(!navigator.mediaDevices?.getDisplayMedia){
+  toast("مرورگر اشتراک‌گذاری صفحه را پشتیبانی نمی‌کند.");
+  return;
+ }
+
+ try{
+  const stream=await navigator.mediaDevices.getDisplayMedia({
+   video:true,
+   audio:false
+  });
+
+  displayTrack=stream.getVideoTracks()[0];
+
+  if(!displayTrack){
+   stream.getTracks().forEach(t=>t.stop());
+   return;
+  }
+
+  sharingScreen=true;
+  currentVideoTrack=displayTrack;
+
+  for(const peer of peers.values()){
+   await peer.videoSender.replaceTrack(displayTrack);
+  }
+
+  updateSelfPreview();
+
+  $("screenBtn").classList.add("active");
+  $("screenBtn").textContent="⏹ توقف اشتراک";
+
+  displayTrack.onended=()=>{
+   stopScreenShare(false);
+  };
+
+  toast("اشتراک‌گذاری صفحه شروع شد.");
+
+ }catch(error){
+  console.error(error);
+  toast("اشتراک‌گذاری صفحه لغو شد یا مجوز داده نشد.");
+ }
+
+});
+
+async function stopScreenShare(stopTrack=true){
+
+ if(!sharingScreen)return;
+
+ sharingScreen=false;
+
+ const oldTrack=displayTrack;
+ displayTrack=null;
+
+ const cameraTrack=localStream?.getVideoTracks()[0] || null;
+ currentVideoTrack=cameraTrack;
+
+ for(const peer of peers.values()){
+  try{
+   await peer.videoSender.replaceTrack(cameraTrack);
+  }catch(error){
+   console.warn(error);
+  }
+ }
+
+ if(stopTrack && oldTrack && oldTrack.readyState!=="ended"){
+  oldTrack.stop();
+ }
+
+ updateSelfPreview();
+
+ $("screenBtn").classList.remove("active");
+ $("screenBtn").textContent="🖥 اشتراک صفحه";
+
+}
+
+/* چت */
+
+function showChat(message){
+
+ const box=$("chatMessages");
+
+ const item=document.createElement("div");
+ item.className="chat-message"+
+  (message.from===localId?" mine":"");
+
+ const user=document.createElement("div");
+ user.className="chat-user";
+ user.textContent=message.name || "کاربر";
+
+ const text=document.createElement("div");
+ text.className="chat-text";
+ text.textContent=message.text || "";
+
+ const time=document.createElement("div");
+ time.className="chat-time";
+ time.textContent=new Date().toLocaleTimeString("fa-IR",{
+  hour:"2-digit",
+  minute:"2-digit"
+ });
+
+ item.append(user,text,time);
+
+ box.appendChild(item);
+ box.scrollTop=box.scrollHeight;
+
+}
+
+$("chatForm").addEventListener("submit",event=>{
+ event.preventDefault();
+
+ const input=$("chatInput");
+ const text=input.value.trim();
+
+ if(!text)return;
+
+ if(!send({type:"chat",text})){
+  toast("اتصال به سرور برقرار نیست.");
+  return;
+ }
+
+ input.value="";
+});
+
+/* باز و بسته کردن چت */
+
+$("chatBtn").addEventListener("click",()=>{
+ $("sidebar").classList.toggle("closed");
+});
+
+$("chatClose").addEventListener("click",()=>{
+ $("sidebar").classList.add("closed");
+});
+
+/* لینک دعوت */
+
+$("copyBtn").addEventListener("click",async()=>{
+
+ const link=location.origin+
+  "/?room="+encodeURIComponent(activeRoom);
+
+ try{
+  await navigator.clipboard.writeText(link);
+  toast("لینک دعوت کپی شد.");
+ }catch(error){
+  toast("امکان کپی خودکار نیست: "+link);
+ }
+
+});
+
+/* خروج از جلسه */
+
+async function leaveRoom(){
+
+ manuallyLeaving=true;
+
+ if(sharingScreen){
+  await stopScreenShare();
+ }
+
+ if(ws){
+  ws.close();
+  ws=null;
+ }
+
+ for(const peer of peers.values()){
+  peer.pc.close();
+ }
+ peers.clear();
+
+ if(localStream){
+  localStream.getTracks().forEach(track=>track.stop());
+ }
+
+ localStream=null;
+ currentVideoTrack=null;
+ displayTrack=null;
+ localId=null;
+
+ tiles.clear();
+
+ $("videoGrid").replaceChildren();
+ $("chatMessages").replaceChildren();
+
+ $("meeting").hidden=true;
+ $("lobby").hidden=false;
+ $("lobbyFooter").hidden=false;
+ $("sidebar").classList.add("closed");
+
+ $("micBtn").textContent="🎙 میکروفون";
+ $("cameraBtn").textContent="📷 دوربین";
+ $("screenBtn").textContent="🖥 اشتراک صفحه";
+
+ $("micBtn").classList.add("active");
+ $("cameraBtn").classList.add("active");
+ $("screenBtn").classList.remove("active");
+
+ history.replaceState(null,"","/");
+
+}
+
+$("leaveBtn").addEventListener("click",leaveRoom);
+
+/* بازیابی کد جلسه از لینک */
+
+const params=new URLSearchParams(location.search);
+const inviteRoom=params.get("room");
+
+if(inviteRoom){
+ $("roomInput").value=inviteRoom;
+}
+</script>
+
+</body>
+</html>
